@@ -68,6 +68,9 @@ func (h System) providerParam(w http.ResponseWriter, r *http.Request) (string, b
 }
 
 func gitErr(w http.ResponseWriter, r *http.Request, err error) {
+	if httpx.Canceled(err) {
+		return // the client left: nobody to answer, nothing to report (TL-892)
+	}
 	switch {
 	case errors.Is(err, ErrProviderOff), errors.Is(err, secrets.ErrNoKey):
 		httpx.Error(w, r, http.StatusServiceUnavailable, httpx.Code("integration_not_configured", "this integration isn't configured on the server"))
