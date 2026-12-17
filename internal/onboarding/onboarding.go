@@ -24,7 +24,7 @@ import (
 // Publish a new version only with a matching frontend guide for newly released features.
 // Deployment/build versions deliberately have no effect on guide availability.
 const GuideID = "getting-started"
-const GuideVersion = 1
+const GuideVersion = 2 // 2: the header's project switcher
 
 type Guide struct {
 	ID        string `json:"id"`
@@ -78,15 +78,18 @@ func (h System) stateForGuide(ctx context.Context, org, user string, guide Guide
 
 func (h System) stateForRole(ctx context.Context, org, user string, guide Guide, admin bool) (State, error) {
 	s := State{Admin: admin, Guide: guide, Chapters: []string{}}
-	var projectCount int
+	var projectCount, active int // active: not archived, so in the project switcher
 	err := h.DB.QueryRow(ctx, `SELECT CASE WHEN $5 THEN COALESCE(o.step, 'project') ELSE 'complete' END,
 		CASE WHEN $5 THEN o.project_id::text ELSE NULL END,
 		CASE WHEN $5 THEN o.board_id::text ELSE NULL END,
 		CASE WHEN $5 THEN o.completed_at ELSE NULL END,
-		NOT EXISTS (SELECT 1 FROM guide_completions WHERE org_id = $1 AND user_id = $2 AND guide_id = $3 AND version >= $4)
-		, (SELECT count(*) FROM projects WHERE owner_clerk_id = $1)
-		FROM (SELECT 1) root LEFT JOIN org_onboarding o ON o.org_id = $1`, org, user, guide.ID, guide.Version, admin).
-		Scan(&s.Step, &s.ProjectID, &s.BoardID, &s.CompletedAt, &s.Guide.Available, &projectCount)
+		-- version 2 added only the project switcher: with one project there's nothing new, so version 1 still counts
+		NOT EXISTS (SELECT 1 FROM guide_completions WHERE org_id = $1 AND user_id = $2 AND guide_id = $3
+			AND version >= CASE WHEN $4 = 2 AND p.active < 2 THEN 1 ELSE $4 END),
+		p.total, p.active
+		FROM (SELECT count(*) AS total, count(*) FILTER (WHERE archived_at IS NULL) AS active FROM projects WHERE owner_clerk_id = $1) p
+		LEFT JOIN org_onboarding o ON o.org_id = $1`, org, user, guide.ID, guide.Version, admin).
+		Scan(&s.Step, &s.ProjectID, &s.BoardID, &s.CompletedAt, &s.Guide.Available, &projectCount, &active)
 	if err != nil {
 		return s, err
 	}
@@ -101,6 +104,9 @@ func (h System) stateForRole(ctx context.Context, org, user string, guide Guide,
 	}
 	if projectCount > 0 || canCreateProject {
 		s.Chapters = append(s.Chapters, "ticket")
+	}
+	if active > 1 { // the switcher only shows when there's another project to go to
+		s.Chapters = append(s.Chapters, "switch")
 	}
 	if admin {
 		s.Chapters = append(s.Chapters, "github")

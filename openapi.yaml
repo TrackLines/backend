@@ -5723,8 +5723,8 @@ components:
         admin: { type: boolean }
         chapters:
           type: array
-          description: Permitted guide chapters. Project creation is omitted at the plan limit; GitHub connection is admin-only. Ticket creation, personal TUI and MCP usage are available to members.
-          items: { type: string, enum: [project, ticket, github, tui, mcp] }
+          description: Permitted guide chapters. Project creation is omitted at the plan limit; switching projects needs at least two active (not archived) projects; GitHub connection is admin-only. Ticket creation, personal TUI and MCP usage are available to members.
+          items: { type: string, enum: [project, ticket, switch, github, tui, mcp] }
         step: { type: string, enum: [project, invite, complete] }
         project_id: { type: [string, 'null'], format: uuid }
         board_id: { type: [string, 'null'], format: uuid }

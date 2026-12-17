@@ -79,7 +79,7 @@ func TestSetupPermissionsResumeAndGuideVersions(t *testing.T) {
 	if s := call(t, h.Status, session(org, "member"), "", 200); s.Admin || !s.Guide.Available || s.Step != "complete" || slices.Contains(s.Chapters, "github") || slices.Contains(s.Chapters, "project") {
 		t.Fatalf("member guide permissions: %+v", s)
 	}
-	if s := call(t, h.CompleteGuide, session(org, "member"), `{"id":"getting-started","version":1}`, 200); s.Guide.Available {
+	if s := call(t, h.CompleteGuide, session(org, "member"), `{"id":"getting-started","version":2}`, 200); s.Guide.Available {
 		t.Fatal("member cannot finish independently of admin setup")
 	}
 	if s := call(t, h.ResetGuide, session(org, "member"), fmt.Sprintf(`{"org_id":%q}`, org), 200); !s.Guide.Available {
@@ -97,7 +97,7 @@ func TestSetupPermissionsResumeAndGuideVersions(t *testing.T) {
 	if s.Step != "project" || !s.Admin {
 		t.Fatalf("new: %+v", s)
 	}
-	call(t, h.CompleteGuide, ctx, `{"id":"getting-started","version":1}`, 400)
+	call(t, h.CompleteGuide, ctx, `{"id":"getting-started","version":2}`, 400)
 	call(t, h.Create, ctx, `{"name":"Website","key_prefix":"!"}`, 400)
 	call(t, h.Create, ctx, `{"name":"Website","key_prefix":"WEB","template_id":"not-a-template"}`, 400)
 	s = call(t, h.Create, ctx, `{"name":"Website","key_prefix":"web","template_id":"builtin:scrum"}`, 200)
@@ -123,7 +123,7 @@ func TestSetupPermissionsResumeAndGuideVersions(t *testing.T) {
 	}
 	call(t, h.CompleteGuide, ctx, `{"id":"getting-started","version":999}`, 409)
 	for range 2 {
-		s = call(t, h.CompleteGuide, ctx, `{"id":"getting-started","version":1}`, 200)
+		s = call(t, h.CompleteGuide, ctx, `{"id":"getting-started","version":2}`, 200)
 	}
 	if s.Guide.Available {
 		t.Fatal("completed guide still offered")
@@ -149,9 +149,9 @@ func TestMemberResetIsPersonalAndPreservesSetup(t *testing.T) {
 	call(t, h.Status, admin, "", 200)
 	call(t, h.Create, admin, `{"name":"Team","key_prefix":"TEAM"}`, 200)
 	setup := call(t, h.Finish, admin, "", 200)
-	call(t, h.CompleteGuide, admin, `{"id":"getting-started","version":1}`, 200)
+	call(t, h.CompleteGuide, admin, `{"id":"getting-started","version":2}`, 200)
 	for range 2 {
-		call(t, h.CompleteGuide, member, `{"id":"getting-started","version":1}`, 200)
+		call(t, h.CompleteGuide, member, `{"id":"getting-started","version":2}`, 200)
 	}
 	_, err := h.DB.Exec(context.Background(), `INSERT INTO guide_completions (org_id,user_id,guide_id,version) VALUES ($1,'member','getting-started',1), ($2,'member','other-guide',1)`, org+"_other", org)
 	if err != nil {
@@ -206,6 +206,35 @@ func TestGuideChaptersRespectRoleAndProjectCapacity(t *testing.T) {
 		t.Fatalf("upgraded admin: %v", s.Chapters)
 	}
 	call(t, h.Finish, member, "", 403)
+}
+
+func TestSwitchChapterNeedsASecondActiveProject(t *testing.T) {
+	h, org := fixture(t)
+	ctx, member := context.Background(), session(org, "member")
+	store := projects.Store{DB: h.DB}
+	if _, err := store.Create(ctx, org, "One", "", 5); err != nil {
+		t.Fatal(err)
+	}
+	// finished the guide before the switcher was in it
+	if _, err := h.DB.Exec(ctx, `INSERT INTO guide_completions (org_id,user_id,guide_id,version) VALUES ($1,'member',$2,1)`, org, GuideID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, want bool) {
+		t.Helper()
+		if s := call(t, h.Status, member, "", 200); slices.Contains(s.Chapters, "switch") != want || s.Guide.Available != want {
+			t.Fatalf("%s: %+v; want switch chapter and guide offered = %v", when, s, want)
+		}
+	}
+	check("one project", false)
+	second, err := store.Create(ctx, org, "Two", "", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("two projects", true)
+	if _, err := h.DB.Exec(ctx, `UPDATE projects SET archived_at = now() WHERE id = $1`, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("second archived", false)
 }
 
 func TestEmptyStartCreatesDefaultBoardWithoutTickets(t *testing.T) {
