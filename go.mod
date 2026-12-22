@@ -6,7 +6,7 @@ require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/bugfixes/go-bugfixes v0.19.6
 	github.com/caarlos0/env/v8 v8.0.0
-	github.com/clerk/clerk-sdk-go/v2 v2.11.1
+	github.com/clerk/clerk-sdk-go/v2 v2.12.0
 	github.com/flags-gg/go-flags v0.5.3
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-jose/go-jose/v4 v4.1.9
@@ -20,7 +20,7 @@ require (
 	github.com/policies2/go-sdk v0.2.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/valkey v0.45.0
-	github.com/valkey-io/valkey-go v1.0.80
+	github.com/valkey-io/valkey-go v1.0.81
 	go.yaml.in/yaml/v3 v3.0.6
 )
 
